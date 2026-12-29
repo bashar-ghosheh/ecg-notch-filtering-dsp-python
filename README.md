@@ -1,66 +1,73 @@
 # ECG Notch Filtering and QRS Detection
 
-A Python DSP study of power-line interference in ECG recordings from the MIT-BIH Arrhythmia Database. The project compares fixed and adaptive notch filters, then evaluates their output with Pan-Tompkins QRS detection. The accompanying paper is by Mohammad Bazzar and Bashar Ghosheh.
+Python digital signal processing study comparing fixed 60 Hz IIR notch filtering against FFT-based adaptive notch filtering for power-line interference removal on MIT-BIH Arrhythmia Database Record 105, evaluated with Pan-Tompkins QRS detection.
 
-## Problem
+Built by **Mohammad Bazzar** and **Bashar Ghosheh** at Birzeit University.
 
-Power-line interference near 60 Hz can add noise to ECG signals and affect downstream analysis. This project evaluates whether an FFT-based adaptive notch filter improves on a fixed 60 Hz IIR notch filter for MIT-BIH Record 105 (first channel, 360 Hz sampling rate).
+## Why This Project
 
-## Method
+Power-line interference (50/60 Hz) overlaps ECG diagnostic bands and can distort beat-detection algorithms. Fixed notch filters work well when mains frequency is stable, while adaptive peak tracking targets scenarios where mains frequency drifts slightly off nominal.
 
-1. Load Record 105 and its expert beat annotations using WFDB.
-2. Apply a zero-phase IIR notch filter centered at 60 Hz (Q=30).
-3. Find the dominant frequency in the 55-65 Hz band with an FFT, then apply a second notch filter centered on that detected frequency.
-4. Run Pan-Tompkins processing on each filtered signal: 5-12 Hz bandpass, differentiation, squaring, and 150 ms moving-window integration.
-5. Compare residual 60 Hz magnitude, SNR, QRS accuracy, missed beats, and false detections against the database annotations.
+## Method & Tech Stack
 
-## Results reported in the paper
+- **Tech stack:** Python 3.10+, `wfdb`, `numpy`, `scipy`, `matplotlib`
+- **Pipeline (`main.py`):**
+  1. Fetch MIT-BIH Record 105 (channel 0, 360 Hz) and expert beat annotations via `wfdb`.
+  2. Apply a zero-phase IIR notch filter centered at `60.0 Hz` (`Q = 30`).
+  3. Locate the dominant spectral peak in `55–65 Hz` via FFT and apply a zero-phase IIR notch filter (`Q = 30`) centered on that detected frequency.
+  4. Run Pan-Tompkins processing on both outputs: 5–12 Hz Butterworth bandpass, differentiation, squaring, and 150 ms moving-window integration.
+  5. Evaluate residual 60 Hz FFT magnitude, SNR, and one-to-one beat-matching accuracy (150 ms tolerance window) against expert ground-truth annotations.
 
-| Metric | Fixed 60 Hz notch | Adaptive FFT notch |
+## Results (MIT-BIH Record 105)
+
+| Metric | Fixed 60 Hz Notch | Adaptive FFT Notch |
 | --- | ---: | ---: |
-| Detected interference frequency | 60.00 Hz (target) | 60.01 Hz |
-| Residual noise magnitude | 1.97 | 1.96 |
+| Target / detected frequency | 60.00 Hz | 60.01 Hz |
+| Residual 60 Hz magnitude | 1.97 | 1.96 |
 | SNR | 36.42 dB | 36.42 dB |
 | QRS detection accuracy | 93.40% | 93.40% |
 | Missed beats (FN) | 128 | 128 |
 | False detections (FP) | 53 | 53 |
 
-The paper reports 2,616 detected beats. On this record, both notch filters produced essentially the same QRS metrics; the adaptive filter tracked a 60.01 Hz peak.
+Total detected beats reported in the paper: **2,616**. Because Record 105 sits very close to nominal 60 Hz (detected at 60.01 Hz), both filters produced matching QRS detection metrics while the adaptive filter tracked the 0.01 Hz offset.
 
-### Post-filtering comparison
+### Post-Filtering Comparison
 
-![Figure 3 from the project paper: adaptive and fixed notch-filtered ECG signals and their frequency spectra](results/post-filtering-comparison.png)
+![Adaptive and fixed notch-filtered ECG signals and frequency spectra](results/post-filtering-comparison.png)
 
-This is Figure 3 from [Paper.pdf](Paper.pdf). The figure shows the filtered time-domain ECG and frequency-domain spectra for both methods.
+*Figure 3 from [Paper.pdf](Paper.pdf): time-domain ECG and frequency spectra after fixed and adaptive notch filtering.*
 
-## Run
+## Setup and Run
 
-Python 3.10 or newer and an internet connection are needed to fetch MIT-BIH data through WFDB. From the repository root:
-
-### Windows PowerShell
+Python 3.10+ and internet access (for PhysioNet/WFDB download) are required.
 
 ```powershell
+# Windows PowerShell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+
+# Print metrics only (headless / no blocking plot windows)
+python main.py --no-plots
+
+# Print metrics and display time/frequency and Pan-Tompkins stage plots
 python main.py
 ```
 
-### macOS or Linux
+On Linux/macOS, replace `py -3` with `python3` and activate via `source .venv/bin/activate`.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python main.py
-```
+## What We Learned
 
-The script prints comparison metrics and opens time/frequency plots and the Pan-Tompkins processing-stage plots.
+- On clean mains-locked recordings like MIT-BIH Record 105, a fixed `Q = 30` zero-phase notch filter performs identically to global FFT peak tracking; adaptive tracking pays off mainly when line frequency drifts or varies over time (which would require short-time / windowed tracking rather than a single full-record FFT).
+- Zero-phase filtering (`scipy.signal.filtfilt`) preserves QRS timing alignment so detected peaks can be matched fairly against ground-truth beat timestamps.
 
 ## Files
 
-- `main.py` - dataset loading, filters, QRS detection, metrics, and plots.
-- `requirements.txt` - Python dependencies.
-- `Paper.pdf` - project report and source for the reported results and Figure 3.
-- `results/post-filtering-comparison.png` - extracted Figure 3 image used above.
+- `main.py` — WFDB data loader, fixed & adaptive notch filters, Pan-Tompkins detector, metrics, and plots
+- `requirements.txt` — Python dependencies
+- [`Paper.pdf`](Paper.pdf) — project report
+- `results/post-filtering-comparison.png` — Figure 3 comparison plot
 
+## License
+
+[MIT](LICENSE)

@@ -1,3 +1,4 @@
+import argparse
 import wfdb
 import numpy as np
 from scipy import fftpack
@@ -170,66 +171,75 @@ def calculate_metrics(raw_signal, filtered_signal, detected_peaks, ground_truth_
 
     return residual_noise_magnitude, snr, accuracy, fn, fp
 
-TARGET_RECORD_ID = '105'
-raw_ecg_signal, sampling_rate_hz, expert_ground_truth = load_mit_bih_data(TARGET_RECORD_ID)
+def main():
+    parser = argparse.ArgumentParser(description="Compare fixed and adaptive 60 Hz ECG notch filters with Pan-Tompkins QRS detection.")
+    parser.add_argument("--no-plots", action="store_true", help="Print metrics without opening interactive matplotlib plot windows.")
+    args = parser.parse_args()
 
-# 1. Apply Filters
-fixed_notch_filtered_signal = apply_fixed_notch(raw_ecg_signal, sampling_rate_hz)
-adaptive_filtered_signal = apply_adaptive_fft_filter(raw_ecg_signal, sampling_rate_hz)
+    target_record_id = '105'
+    raw_ecg_signal, sampling_rate_hz, expert_ground_truth = load_mit_bih_data(target_record_id)
 
-# 2. Run Pan-Tompkins on Filtered Signals
-integrated_adaptive, bp_adaptive, deriv_adaptive, sq_adaptive = pan_tompkins_detector(adaptive_filtered_signal, sampling_rate_hz)
-integrated_fixed, bp_fixed, deriv_fixed, sq_fixed = pan_tompkins_detector(fixed_notch_filtered_signal, sampling_rate_hz)
+    # 1. Apply Filters
+    fixed_notch_filtered_signal = apply_fixed_notch(raw_ecg_signal, sampling_rate_hz)
+    adaptive_filtered_signal = apply_adaptive_fft_filter(raw_ecg_signal, sampling_rate_hz)
 
-# 3. Visualization
-plot_time_and_frequency_domains(raw_ecg_signal, sampling_rate_hz, "Original Raw ECG", 'r')
-plot_time_and_frequency_domains(fixed_notch_filtered_signal, sampling_rate_hz, "Fixed 60Hz Notch Filtered", 'b')
-plot_time_and_frequency_domains(adaptive_filtered_signal, sampling_rate_hz, "Adaptive FFT Filtered", 'g')
-plot_pan_tompkins_stages(bp_adaptive, deriv_adaptive, sq_adaptive, integrated_adaptive, sampling_rate_hz)
-plot_pan_tompkins_stages(bp_fixed, deriv_fixed, sq_fixed, integrated_fixed, sampling_rate_hz)
+    # 2. Run Pan-Tompkins on Filtered Signals
+    integrated_adaptive, bp_adaptive, deriv_adaptive, sq_adaptive = pan_tompkins_detector(adaptive_filtered_signal, sampling_rate_hz)
+    integrated_fixed, bp_fixed, deriv_fixed, sq_fixed = pan_tompkins_detector(fixed_notch_filtered_signal, sampling_rate_hz)
 
-# 4. Calculate and print results
-peak_distance_threshold = int(0.2 * sampling_rate_hz)
-height_threshold_fixed = np.mean(integrated_fixed) * 1.5
-height_threshold_adaptive = np.mean(integrated_adaptive) * 1.5
+    # 3. Calculate and print results before opening interactive plot windows
+    peak_distance_threshold = int(0.2 * sampling_rate_hz)
+    height_threshold_fixed = np.mean(integrated_fixed) * 1.5
+    height_threshold_adaptive = np.mean(integrated_adaptive) * 1.5
 
-peaks_indices_fixed, _ = scipy_signal.find_peaks(integrated_fixed, height=height_threshold_fixed, distance=peak_distance_threshold)
-peaks_indices_adaptive, _ = scipy_signal.find_peaks(integrated_adaptive, height=height_threshold_adaptive, distance=peak_distance_threshold)
+    peaks_indices_fixed, _ = scipy_signal.find_peaks(integrated_fixed, height=height_threshold_fixed, distance=peak_distance_threshold)
+    peaks_indices_adaptive, _ = scipy_signal.find_peaks(integrated_adaptive, height=height_threshold_adaptive, distance=peak_distance_threshold)
 
-res_fixed, snr_fixed, acc_fixed, fn_fixed, fp_fixed = calculate_metrics(
-    raw_ecg_signal,
-    fixed_notch_filtered_signal,
-    peaks_indices_fixed,
-    expert_ground_truth,
-    sampling_rate_hz,
-    noise_freq=60.0
-)
+    res_fixed, snr_fixed, acc_fixed, fn_fixed, fp_fixed = calculate_metrics(
+        raw_ecg_signal,
+        fixed_notch_filtered_signal,
+        peaks_indices_fixed,
+        expert_ground_truth,
+        sampling_rate_hz,
+        noise_freq=60.0
+    )
 
-res_adaptive, snr_adaptive, acc_adaptive, fn_adaptive, fp_adaptive = calculate_metrics(
-    raw_ecg_signal,
-    adaptive_filtered_signal,
-    peaks_indices_adaptive,
-    expert_ground_truth,
-    sampling_rate_hz,
-    noise_freq=60.0
-)
+    res_adaptive, snr_adaptive, acc_adaptive, fn_adaptive, fp_adaptive = calculate_metrics(
+        raw_ecg_signal,
+        adaptive_filtered_signal,
+        peaks_indices_adaptive,
+        expert_ground_truth,
+        sampling_rate_hz,
+        noise_freq=60.0
+    )
+
+    print("Ground Truth (Actual Beats):    " + str(len(expert_ground_truth)))
+
+    print("==============================")
+    print("Detected (Fixed Notch):         " + str(len(peaks_indices_fixed)))
+    print("Residual 60Hz Mag:              " + "{:.2f}".format(res_fixed))
+    print("SNR (dB):                       " + "{:.2f}".format(snr_fixed))
+    print("QRS Accuracy (%):               " + "{:.2f}".format(acc_fixed))
+    print("Missed Beats (FN):              " + str(fn_fixed))
+    print("False Detections (FP):          " + str(fp_fixed))
+    print("==============================")
+
+    print("Detected (Adaptive FFT):        " + str(len(peaks_indices_adaptive)))
+    print("Residual 60Hz Mag:              " + "{:.2f}".format(res_adaptive))
+    print("SNR (dB):                       " + "{:.2f}".format(snr_adaptive))
+    print("QRS Accuracy (%):               " + "{:.2f}".format(acc_adaptive))
+    print("Missed Beats (FN):              " + str(fn_adaptive))
+    print("False Detections (FP):          " + str(fp_adaptive))
+    print("==============================")
+
+    # 4. Visualization (optional)
+    if not args.no_plots:
+        plot_time_and_frequency_domains(raw_ecg_signal, sampling_rate_hz, "Original Raw ECG", 'r')
+        plot_time_and_frequency_domains(fixed_notch_filtered_signal, sampling_rate_hz, "Fixed 60Hz Notch Filtered", 'b')
+        plot_time_and_frequency_domains(adaptive_filtered_signal, sampling_rate_hz, "Adaptive FFT Filtered", 'g')
+        plot_pan_tompkins_stages(bp_adaptive, deriv_adaptive, sq_adaptive, integrated_adaptive, sampling_rate_hz)
+        plot_pan_tompkins_stages(bp_fixed, deriv_fixed, sq_fixed, integrated_fixed, sampling_rate_hz)
 
 
-print("Ground Truth (Actual Beats):    " + str(len(expert_ground_truth)))
-
-print("==============================")
-print("Detected (Fixed Notch):         " + str(len(peaks_indices_fixed)))
-print("Residual 60Hz Mag:              " + "{:.2f}".format(res_fixed))
-print("SNR (dB):                       " + "{:.2f}".format(snr_fixed))
-print("QRS Accuracy (%):               " + "{:.2f}".format(acc_fixed))
-print("Missed Beats (FN):              " + str(fn_fixed))
-print("False Detections (FP):          " + str(fp_fixed))
-print("==============================")
-
-print("Detected (Adaptive FFT):        " + str(len(peaks_indices_adaptive)))
-print("Residual 60Hz Mag:              " + "{:.2f}".format(res_adaptive))
-print("SNR (dB):                       " + "{:.2f}".format(snr_adaptive))
-print("QRS Accuracy (%):               " + "{:.2f}".format(acc_adaptive))
-print("Missed Beats (FN):              " + str(fn_adaptive))
-print("False Detections (FP):          " + str(fp_adaptive))
-print("==============================")
+if __name__ == "__main__":
+    main()
